@@ -1196,3 +1196,11 @@ A folder repair's `in_place` facts and the merged task's `data.folderRefresh` no
 Both live in JSON the records already hold, so no migration adds it, and a repair filed before it has none and its brief says nothing of the fetch.
 An older build's shape schema strips `fetch` on read and reads the repair as before; a later refusal it records writes the facts without it.
 The format revision stays at 1.
+
+## Card links
+
+A migration adds two tables to `firstmate.db` (`addCardLinks`, `src/core/cardLinks/cardLinkStore.ts`): `card_links`, one row per open link with its id, its card, the owner key and link key the share service and page need, the title and choices it was shared with, a digest of the card's version, its days and whether it was decided; and `card_link_fingerprint`, one row holding the first mate's fingerprint and when its first link was made (`docs/card-links.md`).
+`CardLinkStore` is the tables' only writer; a row past its days is deleted when the links are next read.
+The record is copied whole to the captain's standby computers, so a link's keys travel only to their own computers.
+An older build refuses the profile, because its migration history names a migration it does not know ("Before services start").
+No published view reads the tables; undoing the migration drops both and removes its history row.

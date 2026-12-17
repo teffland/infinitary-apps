@@ -1090,6 +1090,65 @@ cardSavedResetCrewWaits
 cardSavedResetCrewWaitsThere	where	
 cardSavedResetsNow	account,count	count
 cardSavedResetsOpenPage	site	
+cardShareAllowance	inUse,links	
+cardShareChanged		
+cardShareClose		
+cardShareClosed		
+cardShareCopied		
+cardShareCopyLink		
+cardShareCreate		
+cardShareDayCount	count	count
+cardShareDays		
+cardShareDetailCount	count	count
+cardShareDetailShow	text	
+cardShareDetailsHeading		
+cardShareDetailsLead		
+cardShareDetailsNone		
+cardShareEnd		
+cardShareFirstWeek	days,fullDays,fullLinks,links	
+cardShareFirstWeekGrows	date,days,fullDays,fullLinks,links	
+cardShareHideHeading		
+cardShareHideLead		
+cardShareHideSelection		
+cardShareHideWords		
+cardShareKeyNeverShown		
+cardShareKindAddress		
+cardShareKindComputer		
+cardShareKindEmail		
+cardShareKindKey		
+cardShareKindPath		
+cardShareLead		
+cardShareLinkUntil	date	
+cardShareMenu		
+cardShareName		
+cardShareNameLead		
+cardShareNotOffered		
+cardShareOpen		
+cardSharePictureLeaveOut		
+cardSharePictureNumber	number	
+cardSharePicturesHeading		
+cardSharePicturesLead		
+cardSharePreview		
+cardShareReading		
+cardShareRefusedClosed		
+cardShareRefusedDisabled		
+cardShareRefusedGone		
+cardShareRefusedNotShareable		
+cardShareRefusedOpenLinks		
+cardShareRefusedTooBig		
+cardShareRefusedTooMany		
+cardShareRefusedUnavailable		
+cardShareRefusedUnreachable		
+cardShareScripts		
+cardShareShowDecision		
+cardShareShowDecisionLead		
+cardShareStays		
+cardShareStaysFiles	names	
+cardShareStaysHeading		
+cardShareStaysRecordings		
+cardShareTitle		
+cardShareUnhide		
+cardShareUpdate		
 cardSignInAgainNotNow		
 cardSinceSeenApproved	when	
 cardSinceSeenChose	button,when	
@@ -1248,6 +1307,8 @@ commandCardsPreviousTabWords
 commandCardsQuestionWords		
 commandCardsSelectWords		
 commandCardsSelectWordsWords		
+commandCardsShare		
+commandCardsShareWords		
 commandCardsShowActivity		
 commandCardsShowActivityWords		
 commandCardsShowBrowser		
@@ -4406,6 +4467,7 @@ refuseTheseAreTheLastComputers
 refuseTheseAreTheLastProjects		
 refuseThisCardAsksNoQuestions		
 refuseThisCardCannotBeFound		
+refuseThisCardCannotBeShared		
 refuseThisCardHasNoBodyToSelect		
 refuseThisCardHasNoButtons		
 refuseThisCardHasNoChangeLinks		
@@ -5597,6 +5659,7 @@ settingsGeneralResetDescriptionBoth	home
 settingsGeneralResetKeep		
 settingsGeneralResetKeeps		
 settingsGeneralResetKeptFiles	size	
+settingsGeneralResetOpenLinks	count	count
 settingsGeneralResetOpenTasks	count	count
 settingsGeneralResetQuestion		
 settingsGeneralResetQuestionBoth	home	
@@ -6090,6 +6153,8 @@ settingsPolicyBrowserHeadersNone
 settingsPolicyBrowserHttp		
 settingsPolicyBrowserHttpOff		
 settingsPolicyBrowserOff		
+settingsPolicyCardSharing		
+settingsPolicyCardSharingOff		
 settingsPolicyDiagnostics		
 settingsPolicyDiagnosticsOff		
 settingsPolicyFrom	sources	
@@ -6608,6 +6673,10 @@ settingsSharingAskBody
 settingsSharingAskContribute		
 settingsSharingAskNotNow		
 settingsSharingAskTitle		
+settingsSharingCardLinkUntil	date	
+settingsSharingCardLinks		
+settingsSharingCardLinksDescription		
+settingsSharingCardLinksNone		
 settingsSharingCatalog		
 settingsSharingCatalogNote		
 settingsSharingContribution		
