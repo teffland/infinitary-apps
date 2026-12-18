@@ -433,8 +433,6 @@ test("a task program left running across an app restart: held by the reopened cr
   if (!entry) throw new Error("The app is not installed");
   process.env.INFINITARY_INSTALLED_APP = join(dirname(uninstallerOf(entry)), "Infinitary.exe");
   const git = join(process.env.LOCALAPPDATA as string, "Programs", "Git", "cmd", "git.exe");
-  const dataDir = join(process.env.APPDATA as string, "infinitary");
-  const crewFile = join(dataDir, "load", "crew-jobs.json");
   const provider = await startMockProvider({ scenarios: [restartScenario] });
   const verdict: Record<string, unknown> = {};
   const keep = (name: string, from: string) => {
@@ -446,11 +444,8 @@ test("a task program left running across an app restart: held by the reopened cr
   };
   let hogPid = 0;
   try {
-    const first = await launchInstalled({
-      ownDataDir: dataDir,
-      signIn: true,
-      reuseMockProvider: provider,
-    });
+    const first = await launchInstalled({ reuseMockProvider: provider });
+    const crewFile = join(first.userDataDir, "load", "crew-jobs.json");
     const repo = project(git);
     const title = `${RESTART_MARKER} in ${basename(repo)}`;
     try {
@@ -482,7 +477,10 @@ test("a task program left running across an app restart: held by the reopened cr
     verdict.hogAliveAfterQuit = alive(hogPid);
     note({ phase: "app-quit", hogAlive: verdict.hogAliveAfterQuit });
 
-    const second = await launchInstalled({ ownDataDir: dataDir, reuseMockProvider: provider });
+    const second = await launchInstalled({
+      reuseMockProvider: provider,
+      again: { userDataDir: first.userDataDir, homeDir: first.homeDir },
+    });
     try {
       const { page } = second;
       const before = provider.requestBodies().length;

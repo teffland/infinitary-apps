@@ -123,11 +123,13 @@ export async function launchInstalled(
     ownDataDir?: string;
     signIn?: boolean;
     reuseMockProvider?: MockProviderServer;
+    /** A throwaway data folder and home an earlier launch used, to start the app again on them. */
+    again?: { userDataDir: string; homeDir: string };
   } = {},
 ): Promise<InstalledApp> {
   const own = options.ownDataDir;
-  const userDataDir = own ?? scratchDir("infinitary-installed-data-");
-  const homeDir = own ? "" : scratchDir("infinitary-installed-home-");
+  const userDataDir = own ?? options.again?.userDataDir ?? scratchDir("infinitary-installed-data-");
+  const homeDir = own ? "" : (options.again?.homeDir ?? scratchDir("infinitary-installed-home-"));
   const mockProvider =
     options.reuseMockProvider ?? (await startMockProvider({ scenarios: options.scenarios }));
   if (own) rmSync(join(own, "DevToolsActivePort"), { force: true });
