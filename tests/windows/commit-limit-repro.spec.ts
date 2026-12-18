@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
 import koffi from "koffi";
@@ -8,6 +15,7 @@ import {
   ANSWER_PROMPT_MARKER,
   CANCEL_PROMPT_MARKER,
   SPAWN_PROMPT_MARKER,
+  startMockProvider,
 } from "../e2e/mockProvider";
 import { promptInput } from "../e2e/prompt";
 import { startedLine, taskKey } from "../e2e/rails";
@@ -42,9 +50,11 @@ public static class Hog {
   static void Log(long mib, long fails, string error) {
     try { File.AppendAllText(log, "{\\"t\\":" + (long)(DateTime.UtcNow - t0).TotalMilliseconds + ",\\"mib\\":" + mib + ",\\"fails\\":" + fails + (error == null ? "" : ",\\"error\\":\\"" + error + "\\"") + "}\\n"); } catch {}
   }
-  public static void Run(string dir) {
-    t0 = DateTime.UtcNow; log = Path.Combine(dir, "hog-log.txt");
+  public static void Run(string dir, bool wait) {
+    log = Path.Combine(dir, "hog-log.txt");
     File.WriteAllText(Path.Combine(dir, "hog-pid.txt"), System.Diagnostics.Process.GetCurrentProcess().Id.ToString());
+    while (wait && !File.Exists(Path.Combine(dir, "go.txt"))) Thread.Sleep(500);
+    t0 = DateTime.UtcNow;
     long mib = 0, fails = 0, lastLog = 0; DateTime firstFail = DateTime.UtcNow; const int chunk = 64 << 20;
     while (true) {
       IntPtr p = VirtualAlloc(IntPtr.Zero, (UIntPtr)(ulong)chunk, 0x3000, 0x04);
@@ -61,9 +71,9 @@ public static class Hog {
     }
   }
 }`;
-const hogSource = `param([string]$Dir)
+const hogSource = `param([string]$Dir, [switch]$Wait)
 Add-Type -TypeDefinition (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'hog.cs'))
-[Hog]::Run($Dir)
+[Hog]::Run($Dir, [bool]$Wait)
 `;
 
 const hogScenario: Scenario = () => (request) => {
@@ -74,7 +84,10 @@ const hogScenario: Scenario = () => (request) => {
       calls: [
         {
           name: "bash",
-          args: { command: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ${HOG} '${hogDir.replaceAll("\\", "/")}'`, background: true },
+          args: {
+            command: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ${HOG} '${hogDir.replaceAll("\\", "/")}'`,
+            background: true,
+          },
         },
       ],
     };
@@ -245,7 +258,9 @@ test("a task program that fills the commit limit: what happens to the installed 
     const key = await taskKey(page, title);
     await expect(startedLine(page, key)).toBeVisible({ timeout: 180_000 });
     note({ phase: "task-started", key });
-    await expect.poll(() => existsSync(join(hogDir, "hog-pid.txt")), { timeout: 300_000 }).toBe(true);
+    await expect
+      .poll(() => existsSync(join(hogDir, "hog-pid.txt")), { timeout: 300_000 })
+      .toBe(true);
     const hogPid = Number(readFileSync(join(hogDir, "hog-pid.txt"), "utf8"));
     note({ phase: "hog-started", hogPid });
 
@@ -299,7 +314,9 @@ test("a task program that fills the commit limit: what happens to the installed 
         const detail = await window.infinitary.tasks.detail(row.id);
         return {
           id: row.id,
-          activity: detail.activityLog.map((line) => line.text).filter((text) => /memory/i.test(text)),
+          activity: detail.activityLog
+            .map((line) => line.text)
+            .filter((text) => /memory/i.test(text)),
         };
       }, title),
     );
@@ -385,4 +402,140 @@ test("a task program that fills the commit limit: what happens to the installed 
     note({ phase: "verdict", verdict });
     await app.close().catch((error) => note({ phase: "close", error: String(error) }));
   }
+});
+
+// The captain's pick on the review: the app quits with a task program still
+// running, starts again, reopens the crew job with that task's job found, and
+// tells the crewmate when Windows refuses the program after the restart.
+const RESTART_MARKER = "hold the crew limit across a restart";
+const waitingHogDir = scratchDir("commit-hog-wait-");
+const restartScenario: Scenario = () => (request) => {
+  const { isFirstmate, wantsStream, body } = request;
+  if (isFirstmate || !wantsStream || !body.includes(RESTART_MARKER)) return undefined;
+  if (!body.includes(HOG))
+    return {
+      calls: [
+        {
+          name: "bash",
+          args: {
+            command: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ${HOG} '${waitingHogDir.replaceAll("\\", "/")}' -Wait`,
+            background: true,
+          },
+        },
+      ],
+    };
+  return undefined;
+};
+
+test("a task program left running across an app restart: held by the reopened crew job", async () => {
+  test.setTimeout(40 * 60_000);
+  const [entry] = removalEntries();
+  if (!entry) throw new Error("The app is not installed");
+  process.env.INFINITARY_INSTALLED_APP = join(dirname(uninstallerOf(entry)), "Infinitary.exe");
+  const git = join(process.env.LOCALAPPDATA as string, "Programs", "Git", "cmd", "git.exe");
+  const dataDir = join(process.env.APPDATA as string, "infinitary");
+  const crewFile = join(dataDir, "load", "crew-jobs.json");
+  const provider = await startMockProvider({ scenarios: [restartScenario] });
+  const verdict: Record<string, unknown> = {};
+  const keep = (name: string, from: string) => {
+    try {
+      copyFileSync(from, join(evidence, name));
+    } catch (error) {
+      note({ phase: "keep", name, error: String(error) });
+    }
+  };
+  let hogPid = 0;
+  try {
+    const first = await launchInstalled({
+      ownDataDir: dataDir,
+      signIn: true,
+      reuseMockProvider: provider,
+    });
+    const repo = project(git);
+    const title = `${RESTART_MARKER} in ${basename(repo)}`;
+    try {
+      const { page } = first;
+      await page.evaluate((path) => window.infinitary.repos.setup({ kind: "adopt", path }), repo);
+      const input = promptInput(page);
+      await input.click();
+      await input.fill(`${SPAWN_PROMPT_MARKER} ${title}`);
+      await input.press("Enter");
+      const key = await taskKey(page, title);
+      await expect(startedLine(page, key)).toBeVisible({ timeout: 180_000 });
+      await expect
+        .poll(() => existsSync(join(waitingHogDir, "hog-pid.txt")), { timeout: 300_000 })
+        .toBe(true);
+      hogPid = Number(readFileSync(join(waitingHogDir, "hog-pid.txt"), "utf8"));
+      note({ phase: "restart-hog-started", key, hogPid });
+      // The crew's watch saves each task job at its next look, every five seconds.
+      await expect
+        .poll(() => (existsSync(crewFile) ? readFileSync(crewFile, "utf8") : "[]"), {
+          timeout: 60_000,
+        })
+        .not.toBe("[]");
+      verdict.savedBeforeQuit = JSON.parse(readFileSync(crewFile, "utf8"));
+      await screenshot(join(evidence, "11-restart-before-quit.png"));
+    } finally {
+      await first.close();
+      keep("app-output-before-restart.txt", join(evidence, "app-output.txt"));
+    }
+    verdict.hogAliveAfterQuit = alive(hogPid);
+    note({ phase: "app-quit", hogAlive: verdict.hogAliveAfterQuit });
+
+    const second = await launchInstalled({ ownDataDir: dataDir, reuseMockProvider: provider });
+    try {
+      const { page } = second;
+      const before = provider.requestBodies().length;
+      // Let the restarted app open the crew job and look once before the program asks for memory.
+      await new Promise((r) => setTimeout(r, 20_000));
+      writeFileSync(join(waitingHogDir, "go.txt"), "go");
+      note({ phase: "restart-go" });
+      await expect
+        .poll(
+          () =>
+            existsSync(join(waitingHogDir, "hog-log.txt")) &&
+            readFileSync(join(waitingHogDir, "hog-log.txt"), "utf8").includes('"error"'),
+          { timeout: 20 * 60_000 },
+        )
+        .toBe(true);
+      const hogLog = readFileSync(join(waitingHogDir, "hog-log.txt"), "utf8").trim().split("\n");
+      verdict.firstRefusal = hogLog.find((line) => line.includes('"error"'));
+      verdict.memoryAtRefusal = memory();
+      note({ phase: "restart-refused", firstRefusal: verdict.firstRefusal });
+      const told = async () =>
+        page.evaluate(async (wanted) => {
+          const board = await window.infinitary.tasks.board();
+          const row = board.tasks.find((task) => task.title === wanted);
+          if (!row) return [] as string[];
+          const detail = await window.infinitary.tasks.detail(row.id);
+          return detail.activityLog.map((line) => line.text).filter((text) => /memory/i.test(text));
+        }, title);
+      await expect.poll(told, { timeout: 120_000 }).not.toEqual([]);
+      verdict.activityAfterRestart = await told();
+      const wakes = () =>
+        provider
+          .requestBodies()
+          .slice(before)
+          .filter((body) => body.includes("asked for more memory"));
+      await expect.poll(() => wakes().length, { timeout: 120_000 }).toBeGreaterThan(0);
+      verdict.crewmateWakeAfterRestart = wakes().map((body) => {
+        const at = body.indexOf("asked for more memory");
+        return body.slice(Math.max(0, at - 200), at + 700);
+      })[0];
+      await screenshot(join(evidence, "12-restart-told.png"));
+    } finally {
+      await second.close();
+      keep("app-output-after-restart.txt", join(evidence, "app-output.txt"));
+    }
+    const output = readFileSync(join(evidence, "app-output-after-restart.txt"), "utf8");
+    verdict.crewJobLine = output.split("\n").find((line) => line.includes("[crew-job]"));
+  } finally {
+    if (hogPid && alive(hogPid)) process.kill(hogPid);
+    await provider.close();
+    writeFileSync(join(evidence, "restart-verdict.json"), JSON.stringify(verdict, null, 2));
+    note({ phase: "restart-verdict", verdict });
+  }
+  expect(verdict.crewJobLine).toMatch(
+    /\[crew-job\] on: .* 1 task jobs found from before a restart/,
+  );
 });
