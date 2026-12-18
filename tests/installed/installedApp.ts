@@ -132,7 +132,8 @@ export async function launchInstalled(
   const homeDir = own ? "" : (options.again?.homeDir ?? scratchDir("infinitary-installed-home-"));
   const mockProvider =
     options.reuseMockProvider ?? (await startMockProvider({ scenarios: options.scenarios }));
-  if (own) rmSync(join(own, "DevToolsActivePort"), { force: true });
+  // A folder an earlier launch used keeps that launch's port file, which names a closed port.
+  if (own || options.again) rmSync(join(userDataDir, "DevToolsActivePort"), { force: true });
   if (!own || options.signIn) {
     mkdirSync(join(userDataDir, "auth"), { recursive: true });
     writeFileSync(join(userDataDir, "auth", "models.json"), mockModelsJson(mockProvider.port));
